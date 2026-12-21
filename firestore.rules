@@ -1,0 +1,152 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (
+          request.auth.token.email_verified == true &&
+          request.auth.token.email == 'nbb468277@gmail.com'
+        ) ||
+        (
+          exists(/databases/$(database)/documents/user_ids/ZR-620152) &&
+          get(/databases/$(database)/documents/user_ids/ZR-620152).data.userId == request.auth.uid
+        )
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCustomId(customId) {
+      return customId is string && customId.size() == 9 && customId.matches('^ZR-[0-9]{6}$');
+    }
+
+    function isValidPlan(plan) {
+      return plan in ['free', 'premium', 'pro', 'max'];
+    }
+
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        isValidCustomId(data.customId) &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() <= 200 &&
+        (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        isValidPlan(data.plan) &&
+        data.messagesUsed is int && data.messagesUsed >= 0 && data.messagesUsed <= 1000000 &&
+        data.photosUsed is int && data.photosUsed >= 0 && data.photosUsed <= 1000000 &&
+        (!('planExpiresAt' in data) || data.planExpiresAt == null || data.planExpiresAt is timestamp) &&
+        data.role in ['user', 'admin'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserIdIndex(data, customId) {
+      return data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        isValidCustomId(data.customId) && data.customId == customId &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- /users/{userId} ---
+    // PII protection: only the owner or verified admin can read.
+    // Quota & plan protection: normal users can only initialize as 'free' with 0 usage,
+    // and can only increment usage by at most +1 per request (never decrement or upgrade plan).
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'customId', 'displayName', 'email',
+          'plan', 'messagesUsed', 'photosUsed', 'role',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'customId', 'displayName', 'email', 'photoUrl',
+          'plan', 'messagesUsed', 'photosUsed', 'planExpiresAt', 'role',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserAccount(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().plan == 'free' &&
+        incoming().messagesUsed == 0 &&
+        incoming().photosUsed == 0 &&
+        incoming().role == 'user' &&
+        !('planExpiresAt' in incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().customId == existing().customId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().plan == existing().plan &&
+            incoming().role == existing().role &&
+            (
+              // Action 1: Profile metadata sync
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']) ||
+              // Action 2: Increment usage counters by at most +1 per send
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['messagesUsed', 'photosUsed', 'updatedAt']) &&
+                incoming().messagesUsed >= existing().messagesUsed &&
+                incoming().messagesUsed <= existing().messagesUsed + 1 &&
+                incoming().photosUsed >= existing().photosUsed &&
+                incoming().photosUsed <= existing().photosUsed + 1
+              )
+            )
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- /user_ids/{customId} ---
+    // Immutable lookup index mapping ZR-XXXXXX -> Firebase UID.
+    // Users may check if an unclaimed ID is null before claiming it for themselves.
+    match /user_ids/{customId} {
+      allow get: if isSignedIn() &&
+        isValidCustomId(customId) &&
+        (resource == null || resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidCustomId(customId) &&
+        incoming().keys().hasAll(['userId', 'customId', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'customId', 'createdAt']) &&
+        isValidUserIdIndex(incoming(), customId) &&
+        incoming().userId == request.auth.uid;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidCustomId(customId);
+    }
+  }
+}

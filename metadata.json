@@ -1,0 +1,6 @@
+{
+  "name": "ZERO AI",
+  "description": "Multilingual AI assistant powered by OpenRouter with image analysis, file uploads, voice input, and speech playback.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

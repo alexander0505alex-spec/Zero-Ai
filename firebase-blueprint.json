@@ -1,0 +1,107 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated ZERO AI user account with Special ID, subscription plan, and usage quotas.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "customId": {
+          "type": "string",
+          "description": "Unique human-readable Special ID (format ZR-XXXXXX) used for manual subscription activation."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google account."
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address (PII, restricted to owner and verified admin)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional Google profile photo URL."
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "premium", "pro", "max"],
+          "description": "Subscription tier: free (25 messages/5 photos), premium (390 KZT), pro (790 KZT), max (1190 KZT)."
+        },
+        "messagesUsed": {
+          "type": "integer",
+          "description": "Number of AI messages used in current quota period."
+        },
+        "photosUsed": {
+          "type": "integer",
+          "description": "Number of images uploaded and analyzed in current quota period."
+        },
+        "planExpiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional expiration timestamp set by admin when activating a paid plan."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Account role; clients may only create 'user'."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Account creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "customId",
+        "displayName",
+        "email",
+        "plan",
+        "messagesUsed",
+        "photosUsed",
+        "role",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserIdIndex": {
+      "title": "UserIdIndex",
+      "description": "Immutable mapping from Special ID (ZR-XXXXXX) to Firebase Auth UID for admin lookup.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this Special ID."
+        },
+        "customId": {
+          "type": "string",
+          "description": "Special ID matching the document ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "customId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Per-user account document containing Special ID, subscription plan, and usage counters."
+    },
+    "/user_ids/{customId}": {
+      "schema": { "$ref": "#/entities/UserIdIndex" },
+      "description": "Lookup index mapping Special ID (ZR-XXXXXX) to Firebase UID for admin subscription activation."
+    }
+  }
+}
