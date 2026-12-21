@@ -428,7 +428,12 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .clickable {
                                 viewModel.prepareForSignOut()
-                                signOutUser(credentialManager, scope, onSignOutComplete = onSignedOut)
+                                signOutUser(
+                                    firebaseAuth = viewModel.firebaseAuth,
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onSignOutComplete = onSignedOut
+                                )
                             }
                             .padding(14.dp)
                             .testTag("sign_out_button"),

@@ -51,7 +51,9 @@ class ZeroAiViewModel @JvmOverloads constructor(
 
     private val app = application as ZeroAiApplication
     private val repository = app.chatRepository
-    private val accountRepo: AccountRepository = app.accountRepository
+    val firebaseAuth = app.firebaseAuth
+    private val accountRepo: AccountRepository? =
+        if (authenticatedUid.isNotBlank()) app.accountRepository else null
     private val prefs = app.preferences
     private val speechHelper = SpeechHelper(application)
 
@@ -61,14 +63,14 @@ class ZeroAiViewModel @JvmOverloads constructor(
     val userAccount: StateFlow<UserAccount?> = _userAccount.asStateFlow()
 
     val isAdminUser: Boolean
-        get() = accountRepo.isCurrentUserAdmin(_userAccount.value)
+        get() = accountRepo?.isCurrentUserAdmin(_userAccount.value) == true
 
     val isAdminState: StateFlow<Boolean> = _userAccount
-        .map { account -> accountRepo.isCurrentUserAdmin(account) }
+        .map { account -> accountRepo?.isCurrentUserAdmin(account) == true }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
-            initialValue = accountRepo.isCurrentUserAdmin(null)
+            initialValue = accountRepo?.isCurrentUserAdmin(null) == true
         )
 
     private val _adminUsers = MutableStateFlow<List<UserAccount>>(emptyList())
@@ -147,9 +149,10 @@ class ZeroAiViewModel @JvmOverloads constructor(
     }
 
     private fun initializeAccountSession() {
+        val accountRepository = accountRepo ?: return
         accountObserverJob?.cancel()
         accountObserverJob = viewModelScope.launch {
-            accountRepo.ensureUserAccount()
+            accountRepository.ensureUserAccount()
                 .onSuccess { initial ->
                     _userAccount.value = initial
                 }
@@ -157,7 +160,7 @@ class ZeroAiViewModel @JvmOverloads constructor(
                     _snackbarEvents.tryEmit(err.localizedMessage ?: "Account sync failed")
                 }
 
-            accountRepo.observeCurrentAccount()
+            accountRepository.observeCurrentAccount()
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
                         .filterIsInstance<FirebaseFirestoreException>()
@@ -402,7 +405,7 @@ class ZeroAiViewModel @JvmOverloads constructor(
 
             // Record usage in Firestore (server-enforced +1 increment)
             if (authenticatedUid.isNotBlank()) {
-                accountRepo.recordUsage(hasPhoto = img != null)
+                accountRepo?.recordUsage(hasPhoto = img != null)
             }
 
             runGeneration(
@@ -443,7 +446,7 @@ class ZeroAiViewModel @JvmOverloads constructor(
                 return@launch
             }
             if (authenticatedUid.isNotBlank()) {
-                accountRepo.recordUsage(hasPhoto = false)
+                accountRepo?.recordUsage(hasPhoto = false)
             }
             runGeneration(
                 chatId = chatId,
@@ -547,11 +550,12 @@ class ZeroAiViewModel @JvmOverloads constructor(
     // --- Admin Panel Operations ---
     fun startObservingAdminUsers() {
         if (!isAdminUser) return
+        val accountRepository = accountRepo ?: return
         adminObserverJob?.cancel()
         _adminLoading.value = true
         _adminError.value = null
         adminObserverJob = viewModelScope.launch {
-            accountRepo.observeAllUsers()
+            accountRepository.observeAllUsers()
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
                         .filterIsInstance<FirebaseFirestoreException>()
@@ -569,10 +573,11 @@ class ZeroAiViewModel @JvmOverloads constructor(
 
     fun lookupUserByCustomId(rawId: String, onFound: (UserAccount?) -> Unit) {
         if (!isAdminUser) return
+        val accountRepository = accountRepo ?: return
         _adminError.value = null
         viewModelScope.launch {
             val lang = settings.value.language
-            accountRepo.findUserByCustomId(rawId)
+            accountRepository.findUserByCustomId(rawId)
                 .onSuccess { found ->
                     if (found == null) {
                         _snackbarEvents.tryEmit(
@@ -594,9 +599,10 @@ class ZeroAiViewModel @JvmOverloads constructor(
 
     fun adminAssignPlan(targetUid: String, plan: SubscriptionPlan, durationDays: Int, resetUsage: Boolean) {
         if (!isAdminUser) return
+        val accountRepository = accountRepo ?: return
         viewModelScope.launch {
             val lang = settings.value.language
-            accountRepo.adminUpdateSubscription(targetUid, plan, durationDays, resetUsage)
+            accountRepository.adminUpdateSubscription(targetUid, plan, durationDays, resetUsage)
                 .onSuccess {
                     _snackbarEvents.tryEmit(
                         when (lang) {
@@ -614,9 +620,10 @@ class ZeroAiViewModel @JvmOverloads constructor(
 
     fun adminResetUserUsage(targetUid: String) {
         if (!isAdminUser) return
+        val accountRepository = accountRepo ?: return
         viewModelScope.launch {
             val lang = settings.value.language
-            accountRepo.adminResetUsage(targetUid)
+            accountRepository.adminResetUsage(targetUid)
                 .onSuccess {
                     _snackbarEvents.tryEmit(
                         when (lang) {

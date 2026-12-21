@@ -60,9 +60,11 @@ import com.example.data.model.AppLanguage
 import com.example.i18n.stringsFor
 import com.example.ui.auth.attemptAutoSignIn
 import com.example.ui.auth.onGoogleSignInClicked
+import com.google.firebase.auth.FirebaseAuth
 
 @Composable
 fun AuthScreen(
+    firebaseAuth: FirebaseAuth?,
     selectedLanguage: AppLanguage,
     onLanguageSelected: (AppLanguage) -> Unit,
     onAuthSuccess: () -> Unit
@@ -80,6 +82,7 @@ fun AuthScreen(
             context = context,
             credentialManager = credentialManager,
             scope = scope,
+            firebaseAuth = firebaseAuth,
             onAuthSuccess = onAuthSuccess,
             onUnauthenticated = {}
         )
@@ -259,6 +262,7 @@ fun AuthScreen(
                         context = context,
                         credentialManager = credentialManager,
                         scope = scope,
+                        firebaseAuth = firebaseAuth,
                         onAuthSuccess = {
                             isLoading = false
                             onAuthSuccess()

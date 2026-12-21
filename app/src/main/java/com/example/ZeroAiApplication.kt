@@ -7,14 +7,21 @@ import com.example.data.remote.AccountRepository
 import com.example.data.remote.OpenRouterClient
 import com.example.data.repository.ChatRepository
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 
 class ZeroAiApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        if (FirebaseApp.getApps(this).isEmpty()) {
+        if (FirebaseApp.getApps(this).none { it.name == FirebaseApp.DEFAULT_APP_NAME }) {
             FirebaseApp.initializeApp(this)
         }
+    }
+
+    val firebaseAuth: FirebaseAuth? by lazy {
+        FirebaseApp.getApps(this)
+            .firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
+            ?.let { FirebaseAuth.getInstance(it) }
     }
 
     val database: ZeroAiDatabase by lazy { ZeroAiDatabase.getInstance(this) }
