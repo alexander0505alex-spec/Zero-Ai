@@ -22,6 +22,7 @@ import com.example.data.model.UserAccount
 import com.example.data.model.UserSettings
 import com.example.data.remote.AccountRepository
 import com.example.data.remote.StreamEvent
+import com.example.data.repository.ChatRepository
 import com.example.i18n.stringsFor
 import com.example.util.MediaHelper
 import com.example.util.SpeechHelper
@@ -46,15 +47,15 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalCoroutinesApi::class)
 class ZeroAiViewModel @JvmOverloads constructor(
     application: Application,
+    private val repository: ChatRepository,
     private val authenticatedUid: String = ""
 ) : AndroidViewModel(application) {
 
     private val app = application as ZeroAiApplication
-    private val repository = app.chatRepository
     val firebaseAuth = app.firebaseAuth
     private val accountRepo: AccountRepository? =
         if (authenticatedUid.isNotBlank()) app.accountRepository else null
-    private val prefs = app.preferences
+    private val prefs = repository.preferences
     private val speechHelper = SpeechHelper(application)
 
     val settings: StateFlow<UserSettings> = repository.settingsFlow
@@ -722,11 +723,12 @@ class ZeroAiViewModel @JvmOverloads constructor(
 
     class Factory(
         private val application: Application,
-        private val uid: String
+        private val uid: String,
+        private val repository: ChatRepository
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return ZeroAiViewModel(application, uid) as T
+            return ZeroAiViewModel(application, repository, uid) as T
         }
     }
 }

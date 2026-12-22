@@ -31,11 +31,8 @@ class SpeechHelper(context: Context) {
     private val _rmsLevel = MutableStateFlow(0f)
     val rmsLevel: StateFlow<Float> = _rmsLevel.asStateFlow()
 
-    init {
-        initTts()
-    }
-
     private fun initTts() {
+        if (textToSpeech != null) return
         runCatching {
             textToSpeech = TextToSpeech(appContext) { status ->
                 ttsReady = status == TextToSpeech.SUCCESS
@@ -133,6 +130,7 @@ class SpeechHelper(context: Context) {
      * Second Boolean in Pair indicates whether a Kazakh fallback voice was used.
      */
     fun speak(messageId: String, rawText: String, language: AppLanguage): Pair<Boolean, Boolean> {
+        initTts()
         val tts = textToSpeech ?: return false to false
         if (!ttsReady) return false to false
 
